@@ -11,20 +11,12 @@ on:
         required: true
         default: 'v1.0.0'
 
+permissions:
+  contents: write
+
 jobs:
   validate:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Install rime_deployer and lua
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y librime-bin librime-data lua5.4
-
-      - name: Validate schemas and Lua
-        run: bash scripts/validate.sh
+    uses: ./.github/workflows/validate.yml
 
   build-and-release:
     runs-on: ubuntu-latest
@@ -35,74 +27,67 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      
+
       - name: Get version
         id: version
         run: |
           if [ "${{ github.event_name }}" == "workflow_dispatch" ]; then
-            echo "VERSION=${{ github.event.inputs.version }}" >> $GITHUB_OUTPUT
+            echo "VERSION=${{ github.event.inputs.version }}" >> "$GITHUB_OUTPUT"
           else
-            echo "VERSION=${GITHUB_REF#refs/tags/}" >> $GITHUB_OUTPUT
+            echo "VERSION=${GITHUB_REF#refs/tags/}" >> "$GITHUB_OUTPUT"
           fi
-      
-      - name: Build packages
-        run: bash scripts/release.sh ${{ steps.version.outputs.VERSION }}
-      
-      - name: Get latest commit message
-        id: commit_msg
-        run: |
-          MSG=$(git log -1 --pretty=format:"%s")
-          echo "msg=${MSG}" >> $GITHUB_OUTPUT
-      
-      - name: Create Release
-        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
-        with:
-          tag_name: ${{ steps.version.outputs.VERSION }}
-          name: KeyTao ${{ steps.version.outputs.VERSION }}
-          body: |
-            > ${{ steps.commit_msg.outputs.msg }}
-            
-            ## KeyTao 输入法方案 ${{ steps.version.outputs.VERSION }}
-            
-            ### 安装说明
-            
-            下载对应平台的压缩包，解压后将所有文件复制到您的 Rime 用户目录，然后重新部署即可使用。
-            
-            #### 各平台 Rime 用户目录位置：
-            
-            - **Linux (Fcitx5-rime)**: `~/.local/share/fcitx5/rime/`
-            - **Linux (iBus-rime)**: `~/.config/ibus/rime/`
-            - **macOS (鼠须管)**: `~/Library/Rime/`
-            - **Windows (小狼毫)**: `%APPDATA%\Rime\`
-            - **Android (同文)**: `/storage/emulated/0/rime/`
-            
-            ### 文件说明
-            
-            - `keytao-linux-*.zip` - Linux 平台专用版本
-            - `keytao-mac-*.zip` - macOS 平台专用版本
-            - `keytao-windows-*.zip` - Windows 平台专用版本
-            - `keytao-android-*.zip` - Android 平台专用版本
-            - `keytao-ios-*.zip` - iOS / iPad 平台专用版本（元书输入法）
-            - `checksums.txt` - SHA256 校验
-            
-            ### 更新内容
-            
-            请查看 [提交历史](https://github.com/${{ github.repository }}/commits/${{ steps.version.outputs.VERSION }}) 了解详细更新。
-          files: |
-            release/keytao-*.zip
-            release/checksums.txt
-          draft: false
-          prerelease: false
+
+      - name: Build package
+        run: bash scripts/release.sh "${{ steps.version.outputs.VERSION }}"
+
+      - name: Publish GitHub Release
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      
-      - name: Create Gitee Release and upload assets
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.VERSION }}
+        run: |
+          ASSET="release/keytao-${VERSION}.zip"
+          VIEW_ERR=$(mktemp)
+          trap 'rm -f "$VIEW_ERR"' EXIT
+
+          # Find an existing release (including drafts pre-created by keytao-next auto-sync)
+          if EXISTING=$(gh release view "$VERSION" --json isDraft,body 2>"$VIEW_ERR"); then
+            IS_DRAFT=$(jq -r '.isDraft' <<<"$EXISTING")
+            EXISTING_BODY=$(jq -r '.body // ""' <<<"$EXISTING")
+            HAS_BODY=$(printf '%s' "$EXISTING_BODY" | tr -d '[:space:]')
+
+            if [ -n "$HAS_BODY" ]; then
+              printf '%s\n' "$EXISTING_BODY" > release/notes.md
+            else
+              python3 scripts/generate_release_notes.py "$VERSION" > release/notes.md
+            fi
+
+            gh release upload "$VERSION" "$ASSET" --clobber
+
+            if [ -z "$HAS_BODY" ]; then
+              gh release edit "$VERSION" \
+                --title "KeyTao ${VERSION}" \
+                --draft=false \
+                --notes-file release/notes.md
+            elif [ "$IS_DRAFT" = "true" ]; then
+              gh release edit "$VERSION" --draft=false
+            fi
+          elif grep -qi "release not found" "$VIEW_ERR"; then
+            python3 scripts/generate_release_notes.py "$VERSION" > release/notes.md
+            gh release create "$VERSION" "$ASSET" \
+              --title "KeyTao ${VERSION}" \
+              --notes-file release/notes.md
+          else
+            cat "$VIEW_ERR" >&2
+            exit 1
+          fi
+
+      - name: Create Gitee Release and upload asset
         env:
           GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
           VERSION: ${{ steps.version.outputs.VERSION }}
         run: |
-          RELEASE_BODY="KeyTao 输入法方案 ${VERSION}，下载对应平台压缩包解压后复制到 Rime 用户目录重新部署即可。"
-          
+          RELEASE_BODY=$(cat release/notes.md)
+
           RESPONSE=$(curl -s -X POST \
             "https://gitee.com/api/v5/repos/xkinput/KeyTao/releases" \
             -F "access_token=${GITEE_TOKEN}" \
@@ -110,22 +95,21 @@ jobs:
             -F "name=KeyTao ${VERSION}" \
             -F "body=${RELEASE_BODY}" \
             -F "target_commitish=master")
-          
+
           RELEASE_ID=$(echo "$RESPONSE" | jq -r '.id')
           if [ -z "$RELEASE_ID" ] || [ "$RELEASE_ID" = "null" ]; then
             echo "Failed to create Gitee release: $RESPONSE"
             exit 1
           fi
           echo "Gitee release created, id=$RELEASE_ID"
-          
-          for file in release/keytao-*.zip release/checksums.txt; do
-            echo "Uploading $file ..."
-            UPLOAD_RESP=$(curl -sS -X POST \
-              "https://gitee.com/api/v5/repos/xkinput/KeyTao/releases/${RELEASE_ID}/attach_files?access_token=${GITEE_TOKEN}" \
-              -F "file=@${file}")
-            if ! echo "$UPLOAD_RESP" | jq -e '.browser_download_url or .name' > /dev/null; then
-              echo "Failed to upload $file: $UPLOAD_RESP"
-              exit 1
-            fi
-            echo "$UPLOAD_RESP"
-          done
+
+          ASSET="release/keytao-${VERSION}.zip"
+          echo "Uploading $ASSET ..."
+          UPLOAD_RESP=$(curl -sS -X POST \
+            "https://gitee.com/api/v5/repos/xkinput/KeyTao/releases/${RELEASE_ID}/attach_files?access_token=${GITEE_TOKEN}" \
+            -F "file=@${ASSET}")
+          if ! echo "$UPLOAD_RESP" | jq -e '.browser_download_url or .name' > /dev/null; then
+            echo "Failed to upload $ASSET: $UPLOAD_RESP"
+            exit 1
+          fi
+          echo "$UPLOAD_RESP"

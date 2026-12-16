@@ -17,7 +17,6 @@
 | [/docs](./docs)                         |       文档目录       |
 | [/extend-dicts](./extend-dicts)         |       扩展词典       |
 | [/rime](./rime)                         | 主码表文件夹[主码表] |
-| [/schema](./schema)                     |  各系统方案配置文件  |
 | [/scripts](./scripts)                   |    各系统脚本工具    |
 | [/INSTALL_NIXOS.md](./INSTALL_NIXOS.md) |    NixOS 安装指南    |
 | [/README.md](./README.md)               |     项目说明文件     |
@@ -26,7 +25,8 @@
 
 #### 安装教程：
 
-* 前往下载 **[KeyTao 键道 App](https://github.com/xkinput/keytao-app/releases)**，可自动完成键道方案的安装与更新，支持 Windows / macOS / Linux / Android。
+* 前往下载 **[KeyTao 键道 App](https://github.com/xkinput/keytao-app/releases)**，可自动完成键道方案的安装与更新，支持 Windows / macOS / Linux / Android / iOS。
+* 手动安装：克隆本仓库后，macOS / Linux 运行 `bash scripts/install.sh`，Windows 右键 `scripts/install.ps1` →「使用 PowerShell 运行」
 * Linux 如果遇到fcitx/ibus问题可查看[安装 fcitx/rime 教程][linux安装键道6]
 * **Nix/NixOS 安装方式 🆕：**
   详见：**[Nix 安装指南](./INSTALL_NIXOS.md)** | [配置示例](./docs/nixos-config-example.md)
@@ -51,6 +51,12 @@
 
     下载后切换目录到键道即可自动部署
 
+#### 输入法主题：
+
+方案发行包（`keytao-v*.zip`）全平台通用且不再携带主题包，如需下载各系统输入法主题，请前往 [theme Release](https://github.com/xkinput/KeyTao/releases/tag/theme)：
+
+* [weasel（小狼毫）](https://github.com/xkinput/KeyTao/releases/download/theme/weasel.zip) / [squirrel（鼠须管）](https://github.com/xkinput/KeyTao/releases/download/theme/squirrel.zip) / [元书（iOS）](https://github.com/xkinput/KeyTao/releases/download/theme/yuanshu.zip) / [trime（同文）](https://github.com/xkinput/KeyTao/releases/download/theme/trime.zip)
+
 #### 并击功能：
 
 > 并击功能说明：在并击模式下，可实现字词100%左右互击，也能更方便的处理某些别手键位。目前并击功能已集成于本项目的Windows键道6之内，其他平台的用户请自行提取配置文件。如您在使用过程中有任何疑问，可在本项目留言咨询，或加入官方群讨论。
@@ -62,13 +68,18 @@
 1. 扩展控制文件为 keytao.extended.dict.yaml / keytao-dz.extended.dict.yaml
 2. 文件中有详细说明。
 
+在支持词库快捷操作的 KeyTao App 中，主方案、单字和语句流均可使用以下操作。
+
+* 输入 `ozz`，在「添加自造词」候选上按空格或回车，打开加词窗口。
+* 输入编码并选中要修改的码表候选，按 `Ctrl+Shift+E` 打开该编码的词条编辑窗口。
+
 ---
 
 #### 开发与验证：
 
 ##### 验证 Schema 配置
 
-运行以下脚本可在本地对所有平台的方案做完整验证（Lua 语法 + 五平台 Rime 编译）：
+运行以下脚本可在本地对方案做完整验证（Lua 语法 + Rime 编译）：
 
 ```bash
 bash scripts/validate.sh
@@ -77,7 +88,7 @@ bash scripts/validate.sh
 验证内容：
 
 1. **Lua 语法检查** — 用 `luac -p` 检查 `rime/lua/*.lua` 所有文件
-2. **五平台编译** — 用 `rime_deployer --build` 分别编译 linux / mac / windows / android / ios 各平台的 schema 组合，任何 schema 错误都会报出
+2. **方案编译** — 用 `rime_deployer --build` 编译 `rime/` 目录，任何 schema 错误都会报出
 
 CI 会在每次 Release 发布前自动运行此脚本，编译失败则阻止发布。
 
@@ -128,11 +139,12 @@ sudo apt install librime-bin librime-data lua5.4
 
 ### 键道可以运行在以下平台中：
 
-| Windows                |          Linux          |              Apple 装置              |        Android        |
-| ---------------------- | :----------------------: | :----------------------------------: | :-------------------: |
-| [Windows(weasel)][101] | [Linux(ibus-rime)][104] |         [Mac(squirrel)][102]         | [Android(trime)][105] |
-| [Windows(小小)][203]   | [Linux(fcitx-rime)][103] |           [iOS(元书)][106]           | [Android(小小)][203] |
-| [Windows(多多)][108]   |    [Linux(小小)][203]    | [iOS(iRime)][920] / [iOS(落格)][107] |                      |
+| Windows                |          Linux           |                Apple 装置                |        Android         |
+| ---------------------- | :----------------------: | :--------------------------------------: | :--------------------: |
+| [Windows(KeyTao)][109] |   [Linux(KeyTao)][109]   | [Mac(KeyTao)][109] / [iOS(KeyTao)][109]  | [Android(KeyTao)][109] |
+| [Windows(weasel)][101] | [Linux(ibus-rime)][104]  |           [Mac(squirrel)][102]           | [Android(trime)][105]  |
+| [Windows(小小)][203]   | [Linux(fcitx-rime)][103] |             [iOS(元书)][106]             |  [Android(小小)][203]  |
+| [Windows(多多)][108]   |    [Linux(小小)][203]    |   [iOS(iRime)][920] / [iOS(落格)][107]   |                        |
 
 > 键道的跨平台使用离不开以上优秀的输入平台
 
@@ -146,6 +158,7 @@ sudo apt install librime-bin librime-data lua5.4
 [107]: https://im.logcg.com/
 [920]: https://github.com/jimmy54/iRime
 [108]: https://chinput.com/portal.php
+[109]: https://github.com/xkinput/keytao-app
 [203]: https://github.com/dgod/yong
 [204]: https://github.com/xkinput/KeyTao
 [205]: https://xkinput.github.io/xxxk-help
